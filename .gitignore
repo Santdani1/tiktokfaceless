@@ -1,0 +1,25 @@
+node_modules/
+dist/
+
+# Local env / secrets
+.env
+.env.local
+.env.*.local
+
+# Pipeline outputs and per-run artifacts
+output/*.mp4
+runs/
+character-portraits/*.png
+character-portraits/*.jpg
+costs.jsonl
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

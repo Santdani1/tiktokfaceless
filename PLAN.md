@@ -50,17 +50,15 @@ v2 has more scenes than v1 (cold open + stakes + 3 sub-decisions + alt-path = ~9
 
 ---
 
-## 3. Open questions that block Phase 0
+## 3. Open questions answered
 
-I need answers on these before scaffolding:
-
-| # | Question | Default if you say "you pick" |
+| # | Question | Locked answer |
 |---|---|---|
-| OQ1 | **Companions: recurring IP or fresh pair?** Are Daito + Saito the brand mascots in every video, OR does Opus invent two new characters per video to fit the Reddit setting? | Recurring IP (brand consistency, cheaper — portraits generated once, cached) |
-| OQ2 | **Hint truthfulness mix.** Hint is the first line of dialogue and may be a lie. What ratio across videos? 100% lies, 100% truth, or 50/50? | 50/50, set per-video by adapter |
-| OQ3 | **Wrong-choice flashes.** Between sub-decisions, insert a 1.5s "if you had picked B, you would have…" flash before continuing. Yes (more dread, +4.5s footage, free in Remotion using reused frames) or No (cleaner flow)? | Yes |
-| OQ4 | **Comfort-path canonical beats.** Lock the 3 Daito beats every video (walks beside you → watches your back → offers cake), or let Opus improvise 3 beats fitting each Reddit setting? | Improvise — keeps each video fresh |
-| OQ5 | **Budget re-acceptance.** ~$11/video / $330/mo, cost-guard $14/run. OK? | OK |
+| OQ1 | Companions IP | **Recurring DAITO + SAITO + occasional guest.** Both portraits cached once. Adapter may introduce a 3rd "guest" character per video (probability configurable, default 15%); guest gets a one-off portrait generated at run time. |
+| OQ2 | Hint truthfulness mix | **50/50 random per video.** Adapter flips a coin and sets `hint.is_truthful` accordingly. |
+| OQ3 | Wrong-choice flashes | **No flashes.** Sub-decisions resolve directly to the correct branch. Cleaner flow. |
+| OQ4 | Comfort-path beats | **Improvise 3 beats per video.** Adapter writes fresh beats fitting the setting; the "unexpected gift" archetype is suggested but not required. |
+| OQ5 | Budget re-acceptance | **`cost_guard_usd: 14`** hard-abort per run. Steady-state ~$9.75/video, guest-run ~$10.15. ~$300/mo at 1/day. |
 
 ---
 
@@ -280,8 +278,11 @@ the canvas; the format is the brush.
 
 ## 7. Validation rules (Zod-enforced)
 
-- Exactly **2 companions** with `name` (string ≤12 chars), `role`
-  (`"challenge"` | `"comfort"`), and `portrait_prompt`.
+- **2 fixed companions** (DAITO, SAITO from config) with `role`
+  (`"challenge"` | `"comfort"`). Optional **3rd guest character** with
+  `name` (≤12 chars), `role: "guest"`, `portrait_prompt`. Adapter
+  decides per-video whether to introduce the guest (probability set
+  by `companions.guest_probability`).
 - Exactly **1 hint** with `speaker` (companion name) and
   `is_truthful` (bool) — `is_truthful` consistent with which
   companion has `role: "challenge"`.
@@ -321,7 +322,8 @@ adapter:
   hint_truthfulness_ratio: 0.5     # OQ2
 
 companions:
-  mode: recurring                  # "recurring" or "per_video" (OQ1)
+  mode: recurring_plus_guest       # OQ1 locked
+  guest_probability: 0.15          # 15% of videos include a 3rd character
   recurring:
     - name: DAITO
       default_role: comfort
@@ -343,15 +345,11 @@ visuals:
   reference_strength: high
 
 flashes:
-  enabled: true                    # OQ3
-  duration_sec: 1.5
+  enabled: false                   # OQ3 locked: no flashes
 
 alt_path:
-  beats_mode: improvise            # "lock" or "improvise" (OQ4)
-  locked_beats:                    # used only if beats_mode == lock
-    - "walk_together_through_hallway"
-    - "watch_back_protect"
-    - "unexpected_gift"
+  beats_mode: improvise            # OQ4 locked: 3 fresh beats per video
+  suggested_archetype: unexpected_gift  # adapter hint, not required
 
 voice:
   provider: elevenlabs
@@ -373,29 +371,28 @@ cost_guard_usd: 14                 # hard abort per run (OQ5)
 
 ## 9. Cost model (per video)
 
-Scene/call layout (recurring-IP, flashes enabled):
+Scene/call layout with mitigations enabled by default (recurring IP, no flashes per OQ3):
 
 | Item | Calls | Unit | Est. $ |
 |---|---|---|---|
 | Adapter Opus 4.7 (+ up to 2 retries) | 1 | ~4k in + 2k out | $0.65 |
-| Character portraits | 0 (cached) on steady-state runs; 2 once at IP setup | image-only model | $0 amortized |
-| Higgsfield Seedance — cold open & stakes | 4 scenes × ~5s | ~$0.80 | $3.20 |
-| Higgsfield Seedance — challenge sub-decisions | 3 × ~2 scenes = 6 | ~$0.80 | $4.80 |
-| Higgsfield Seedance — survival beat | 1 | ~$0.80 | $0.80 |
-| Higgsfield Seedance — alt-epilogue | 2–3 | ~$0.80 | $2.00 |
-| Wrong-choice flashes | 0 (Remotion reuses prior frames + filter) | — | $0 |
+| Recurring portraits | 0 (cached) on steady-state | — | $0 |
+| Guest portrait (15% of runs, OQ1) | 0.15 amortized | image-only model | $0.05 |
+| Seedance — cold open + stakes + POV (M2 compressed) | 2 | ~$0.80 | $1.60 |
+| Seedance — companion choice background | 1 (last frame freeze, no gen if reused) | — | $0 |
+| Seedance — 3 sub-decisions (M1: 1 video per sub via start_image) | 3 | ~$0.80 | $2.40 |
+| Seedance — survival beat | 1 | ~$0.80 | $0.80 |
+| Seedance — alt-epilogue (M3 compressed) | 2 | ~$0.80 | $1.60 |
 | ElevenLabs multilingual | ~9k chars total | $0.30/1k | $2.70 |
-| **Total** | | | **~$14.15** |
+| **Total (steady-state, recurring IP, no guest)** | | | **~$9.75** |
+| **Total (guest-character run, ~15% of days)** | | | **~$10.15** |
 
-That overshoots the $14 cost guard at the upper end. Mitigations
-(any one closes the gap; ship all three):
+Mitigations baked in:
+- **M1.** start_image reuse across sub-decision setups/results → 1 Seedance call per sub-decision instead of 2.
+- **M2.** Cold open compressed to 2 Seedance clips (intro + stakes/POV combined).
+- **M3.** Alt-epilogue uses 2 clips (intro + reveal) instead of 3.
 
-- **M1.** First-and-last-frame trick: many "two scenes per sub-decision" can collapse to **1 video** in Seedance with a start_image (reused from prior scene's last frame). Drops 3 Seedance calls (~$2.40).
-- **M2.** Cold open uses **2 scenes** instead of 4 (intro + stakes/POV combined into 1 longer clip). Drops 2 calls (~$1.60).
-- **M3.** Alt-epilogue uses 2 calls max (intro + reveal). (~$0.80 saved.)
-
-After all three mitigations: **~$9.30/video**. Re-acceptable inside
-the $14 guard. Code will default to "all three on" with config knobs.
+Hard cost guard: **`cost_guard_usd: 14`** — aborts run if exceeded.
 
 ---
 
@@ -449,4 +446,4 @@ the $14 guard. Code will default to "all three on" with config knobs.
 
 ---
 
-**Awaiting Daniel's answers to §3 OQ1–OQ5 and final "go" to start Phase 0.**
+**APPROVED.** All OQs locked. Phase 0 in progress.
