@@ -1,0 +1,69 @@
+# ────────────────────────────────────────────────────────────────────
+# creepy-engine config
+# Edit this file to change behavior without touching code.
+# ────────────────────────────────────────────────────────────────────
+
+subreddits: [nosleep, shortscarystories, creepypasta]
+
+ingestion:
+  min_upvotes: 500
+  min_chars: 800
+  max_chars: 4000
+
+adapter:
+  model: claude-opus-4-7
+  language: es-neutral
+  sub_decision_count: 3
+  target_duration_sec: 78
+  max_retries: 2
+  hint_truthfulness_ratio: 0.5
+
+companions:
+  mode: recurring_plus_guest
+  guest_probability: 0.15
+  recurring:
+    - name: DAITO
+      default_role: comfort
+      portrait_prompt: |
+        Tall pale figure in a long dark coat, half-shadowed face,
+        soft melancholy eyes, period-ambiguous, 35mm portrait,
+        high-contrast, photoreal, 9:16 vertical.
+    - name: SAITO
+      default_role: challenge
+      portrait_prompt: |
+        Wiry figure with a wide closed-mouth smile, eyes that never
+        blink, sharp dark hair, faint scar across the cheek, 35mm
+        portrait, high-contrast, photoreal, 9:16 vertical.
+
+visuals:
+  scene_model: seedance_2_0
+  portrait_model: null            # TBD via models_explore in Phase 4
+  aspect_ratio: "9:16"
+  reference_strength: high
+  mitigations:
+    start_image_reuse: true       # M1
+    compressed_cold_open: true    # M2
+    compressed_alt_epilogue: true # M3
+
+flashes:
+  enabled: false                  # OQ3 locked
+
+alt_path:
+  beats_mode: improvise
+  suggested_archetype: unexpected_gift
+
+voice:
+  provider: elevenlabs
+  model: eleven_multilingual_v2
+  narrator_voice_id: ErXwobaYiN019PkySvjV
+  challenge_voice_id: ErXwobaYiN019PkySvjV
+  comfort_voice_id: ErXwobaYiN019PkySvjV
+  guest_voice_id: ErXwobaYiN019PkySvjV
+
+render:
+  fps: 30
+  width: 1080
+  height: 1920
+  bitrate: 6M
+
+cost_guard_usd: 14
