@@ -1,0 +1,192 @@
+{
+  "name": "creepy-engine-ingestion",
+  "flow": [
+    {
+      "id": 1,
+      "module": "util:SetVariables",
+      "version": 1,
+      "metadata": { "designer": { "x": 0, "y": 0 } },
+      "mapper": {
+        "scope": "roundtrip",
+        "variables": [
+          { "name": "user_agent", "value": "creepy-engine/0.1 (by /u/creepyengine)" },
+          { "name": "webhook_url", "value": "https://creepy-engine.placeholder.invalid/ingest/story" },
+          { "name": "webhook_secret", "value": "REPLACE_ME_IN_PHASE_9" }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "metadata": { "designer": { "x": 300, "y": 0 } },
+      "mapper": {
+        "array": [
+          { "sub": "nosleep" },
+          { "sub": "shortscarystories" },
+          { "sub": "creepypasta" }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "metadata": { "designer": { "x": 600, "y": 0 } },
+      "parameters": { "tlsType": "", "authenticationType": "noAuth" },
+      "mapper": {
+        "url": "https://www.reddit.com/r/{{2.sub}}/top.json?t=day&limit=25",
+        "method": "get",
+        "headers": [
+          { "name": "User-Agent", "value": "{{1.user_agent}}" },
+          { "name": "Accept", "value": "application/json" }
+        ],
+        "queryParameters": [],
+        "contentType": "",
+        "parseResponse": true,
+        "stopOnHttpError": false,
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "timeout": 30
+      }
+    },
+    {
+      "id": 4,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "metadata": { "designer": { "x": 900, "y": 0 } },
+      "mapper": { "array": "{{3.data.data.children}}" }
+    },
+    {
+      "id": 5,
+      "module": "builtin:BasicAggregator",
+      "version": 1,
+      "metadata": { "designer": { "x": 1200, "y": 0 } },
+      "parameters": { "feeder": 2 },
+      "mapper": {},
+      "filter": {
+        "name": "Story passes ingestion criteria",
+        "conditions": [
+          [
+            { "a": "{{4.data.over_18}}", "b": false, "o": "boolean:equal" },
+            { "a": "{{4.data.stickied}}", "b": false, "o": "boolean:equal" },
+            { "a": "{{4.data.is_self}}", "b": true, "o": "boolean:equal" },
+            { "a": "{{4.data.ups}}", "b": 500, "o": "number:greaterorequal" },
+            { "a": "{{length(4.data.selftext)}}", "b": 800, "o": "number:greaterorequal" },
+            { "a": "{{length(4.data.selftext)}}", "b": 4000, "o": "number:lessorequal" }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "module": "util:SetVariable2",
+      "version": 1,
+      "metadata": { "designer": { "x": 1500, "y": 0 } },
+      "mapper": {
+        "name": "top",
+        "scope": "roundtrip",
+        "value": "{{first(sort(5.array; \"desc\"; \"data.ups\"))}}"
+      },
+      "filter": {
+        "name": "At least one candidate found",
+        "conditions": [
+          [ { "a": "{{length(5.array)}}", "b": 0, "o": "number:greater" } ]
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "module": "datastore:ExistRecord",
+      "version": 1,
+      "metadata": { "designer": { "x": 1800, "y": 0 } },
+      "parameters": { "datastore": 86458 },
+      "mapper": { "key": "{{6.top.data.id}}" }
+    },
+    {
+      "id": 8,
+      "module": "google-drive:createAFileFromText",
+      "version": 4,
+      "metadata": { "designer": { "x": 2100, "y": 0 } },
+      "parameters": { "__IMTCONN__": 4092043 },
+      "mapper": {
+        "destination": "team",
+        "useDomainAdminAccess": false,
+        "sharedDrive": "0AAqtkt_XPcOwUk9PVA",
+        "folderId": "1pfPy_RiFAeqs6PlGc_rEETnng6dzu6Dt",
+        "name": "{{formatDate(now; \"YYYY-MM-DD\")}}_{{6.top.data.id}}.txt",
+        "content": "{{6.top.data.title}}\n\n---\n\nSubreddit: r/{{6.top.data.subreddit}}\nPost ID: {{6.top.data.id}}\nPermalink: https://reddit.com{{6.top.data.permalink}}\nUpvotes: {{6.top.data.ups}}\nIngested: {{formatDate(now; \"YYYY-MM-DDTHH:mm:ssZ\")}}\n\n---\n\n{{6.top.data.selftext}}",
+        "convert": false
+      },
+      "filter": {
+        "name": "New story (not in dedupe store)",
+        "conditions": [
+          [ { "a": "{{7.exist}}", "b": false, "o": "boolean:equal" } ]
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "module": "datastore:AddRecord",
+      "version": 1,
+      "metadata": { "designer": { "x": 2400, "y": 0 } },
+      "parameters": { "datastore": 86458 },
+      "mapper": {
+        "key": "{{6.top.data.id}}",
+        "subreddit": "{{6.top.data.subreddit}}",
+        "title": "{{6.top.data.title}}",
+        "ups": "{{6.top.data.ups}}",
+        "ingested_at": "{{now}}",
+        "overwrite": false
+      }
+    },
+    {
+      "id": 10,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "metadata": { "designer": { "x": 2700, "y": 0 } },
+      "parameters": { "tlsType": "", "authenticationType": "noAuth" },
+      "mapper": {
+        "url": "{{1.webhook_url}}",
+        "method": "post",
+        "headers": [
+          { "name": "X-Webhook-Secret", "value": "{{1.webhook_secret}}" },
+          { "name": "Content-Type", "value": "application/json" }
+        ],
+        "queryParameters": [],
+        "contentType": "json",
+        "inputMethod": "jsonString",
+        "jsonStringBodyContent": "{\n  \"post_id\": \"{{6.top.data.id}}\",\n  \"subreddit\": \"{{6.top.data.subreddit}}\",\n  \"ups\": {{6.top.data.ups}},\n  \"gdrive_file_id\": \"{{8.id}}\",\n  \"ingested_at\": \"{{formatDate(now; \"YYYY-MM-DDTHH:mm:ssZ\")}}\"\n}",
+        "parseResponse": false,
+        "stopOnHttpError": false,
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "timeout": 30
+      }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": { "orphans": [] },
+    "zone": "us1.make.com"
+  },
+  "scheduling": {
+    "type": "indefinitely",
+    "interval": 86400,
+    "restrict": [ { "time": ["08:55"] } ]
+  }
+}
